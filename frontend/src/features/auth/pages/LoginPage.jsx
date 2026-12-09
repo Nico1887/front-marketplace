@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import AuthForm from '../components/AuthForm'
 import { useFormulario } from '../hooks/useFormulario'
 import { useLogin } from '../hooks/useLogin'
@@ -14,12 +14,19 @@ const VALORES_INICIALES = { email: '', password: '' }
 
 /**
  * Inicio de sesión. Ruta: /login
- * Simula POST /api/auth/login: con datos válidos muestra el ErrorResponse del mock.
  */
 function LoginPage() {
+  const navigate = useNavigate()
   const { valores, errores, handleChange, handleBlur, handleSubmit } =
     useFormulario(VALORES_INICIALES, validarLogin)
   const { iniciarSesion, enviando, error } = useLogin()
+
+  const onLogin = async (datos) => {
+    const result = await iniciarSesion(datos)
+    if (result?.ok) {
+      navigate('/perfil')
+    }
+  }
 
   // Si el backend no detalla campos (credenciales inválidas), se marcan ambos en rojo.
   const erroresServidor = error?.validationErrors ?? {}
@@ -40,7 +47,7 @@ function LoginPage() {
         enviando={enviando}
         onChange={handleChange}
         onBlur={handleBlur}
-        onSubmit={handleSubmit(iniciarSesion)}
+        onSubmit={handleSubmit(onLogin)}
         pie={<>¿No tenés cuenta? <Link to="/registro">Registrate</Link></>}
       />
     </main>

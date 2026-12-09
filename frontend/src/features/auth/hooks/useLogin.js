@@ -1,27 +1,42 @@
 import { useState } from 'react'
 
-// Mock de la respuesta de error de POST /api/auth/login (ErrorResponse del backend).
-// Al integrar el backend alcanza con cambiar esta URL y hacer POST con las credenciales.
-const ERROR_LOGIN_URL = '/data/error-login.json'
+export const AUTH_STORAGE_KEY = 'marketplace_auth_session'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
 
 /**
- * Simula un intento de login fallido leyendo un ErrorResponse.
- * Devuelve { iniciarSesion, enviando, error } donde `error` es el ErrorResponse
- * ({ message, validationErrors, ... }) o null.
+ * Ejecuta POST /api/auth/login contra el backend, persiste la sesión + JWT
+ * en localStorage y expone { iniciarSesion, enviando, error }.
  */
 export function useLogin() {
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState(null)
 
-  const iniciarSesion = async () => {
+  const iniciarSesion = async ({ email, password }) => {
     setEnviando(true)
     setError(null)
     try {
-      const res = await fetch(ERROR_LOGIN_URL)
-      if (!res.ok) throw new Error(`Error ${res.status} al iniciar sesión`)
-      setError(await res.json())
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        const errResponse = data?.message
+          ? data
+          : { message: `Error ${res.status} al iniciar sesión`, validationErrors: {} }
+        setError(errResponse)
+        return { ok: false, error: errResponse }
+      }
+      localStorage.setItem(
+        AUTH_STORAGE_KEY,
+        JSON.stringify({ usuario: data, token: data?.token ?? null })
+      )
+      return { ok: true, usuario: data }
     } catch (err) {
-      setError({ message: err.message, validationErrors: {} })
+      const errResponse = { message: err.message || 'No se pudo conectar con el servidor.', validationErrors: {} }
+      setError(errResponse)
+      return { ok: false, error: errResponse }
     } finally {
       setEnviando(false)
     }
