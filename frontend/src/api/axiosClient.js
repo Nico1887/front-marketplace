@@ -44,11 +44,23 @@ export function getStoredSession() {
 axiosClient.interceptors.request.use(
   (config) => {
     const session = getStoredSession();
-    if (session?.usuario?.id && !config.headers['X-Usuario-Id']) {
-      config.headers['X-Usuario-Id'] = String(session.usuario.id);
+    if (session?.usuario?.id) {
+      if (typeof config.headers?.set === 'function') {
+        if (!config.headers.has('X-Usuario-Id')) {
+          config.headers.set('X-Usuario-Id', String(session.usuario.id));
+        }
+      } else if (!config.headers['X-Usuario-Id']) {
+        config.headers['X-Usuario-Id'] = String(session.usuario.id);
+      }
     }
-    if (session?.token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${session.token}`;
+    if (session?.token) {
+      if (typeof config.headers?.set === 'function') {
+        if (!config.headers.has('Authorization')) {
+          config.headers.set('Authorization', `Bearer ${session.token}`);
+        }
+      } else if (!config.headers.Authorization) {
+        config.headers.Authorization = `Bearer ${session.token}`;
+      }
     }
     return config;
   },
