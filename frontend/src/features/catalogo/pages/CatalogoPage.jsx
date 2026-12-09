@@ -1,10 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import Buscador from '../components/Buscador.jsx'
-import CatalogoFiltros from '../components/CatalogoFiltros.jsx'
-import ProductGrid from '../components/ProductGrid.jsx'
-import { useCatalogo } from '../hooks/useCatalogo.js'
-import '../catalogo.css'
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import Buscador from '../components/Buscador.jsx';
+import CatalogoFiltros from '../components/CatalogoFiltros.jsx';
+import ProductGrid from '../components/ProductGrid.jsx';
+import { useCatalogo } from '../hooks/useCatalogo.js';
+import {
+  resetFiltrosCatalogo,
+  setFiltrosCatalogo,
+  setPaginaCatalogo,
+} from '../../../store/slices/catalogoSlice';
+import '../catalogo.css';
 
 const FILTROS_INICIALES = {
   nombre: '',
@@ -12,25 +18,24 @@ const FILTROS_INICIALES = {
   precioMin: '',
   precioMax: '',
   soloStock: false,
-}
+};
 
 const OPCIONES_ORDEN = [
   { valor: 'nombre-asc', etiqueta: 'Nombre: A - Z (por defecto)' },
   { valor: 'nombre-desc', etiqueta: 'Nombre: Z - A' },
   { valor: 'precio-asc', etiqueta: 'Precio: menor a mayor' },
   { valor: 'precio-desc', etiqueta: 'Precio: mayor a menor' },
-]
+];
 
-const TAMANO_PAGINA = 6
+const TAMANO_PAGINA = 6;
 
 /**
  * Pantalla de resultados del catálogo (/catalogo).
- * Consume /data/products.json y /data/categories.json mediante useCatalogo()
- * para simular el comportamiento de GET /api/productos y GET /api/categorias.
+ * Consulta el backend real (GET /api/productos y GET /api/categorias) a través de Redux.
  */
 function CatalogoPage() {
-  const { productos, categorias, cargando, error } = useCatalogo()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const dispatch = useDispatch();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [filtros, setFiltros] = useState(() => ({
     nombre: searchParams.get('nombre') || '',
@@ -38,12 +43,15 @@ function CatalogoPage() {
     precioMin: searchParams.get('precioMin') || '',
     precioMax: searchParams.get('precioMax') || '',
     soloStock: searchParams.get('soloStock') === 'true',
-  }))
+  }));
 
   const [orden, setOrden] = useState(
-    () => searchParams.get('orden') || 'nombre-asc',
-  )
-  const [paginaActual, setPaginaActual] = useState(0)
+    () => searchParams.get('orden') || 'nombre-asc'
+  );
+  const [paginaActual, setPaginaActual] = useState(0);
+
+  // Primero leemos categorías desde el store para mapear nombre de categoría -> categoriaId
+  const { categorias } = useCatalogo(null, { autoFetchProductos: false });
 
   useEffect(() => {
     setFiltros({
@@ -52,111 +60,117 @@ function CatalogoPage() {
       precioMin: searchParams.get('precioMin') || '',
       precioMax: searchParams.get('precioMax') || '',
       soloStock: searchParams.get('soloStock') === 'true',
-    })
-    setOrden(searchParams.get('orden') || 'nombre-asc')
-  }, [searchParams])
+    });
+    setOrden(searchParams.get('orden') || 'nombre-asc');
+    setPaginaActual(0);
+  }, [searchParams]);
+
+  const categoriaIdSeleccionada = useMemo(() => {
+    if (!filtros.categoria) return null;
+    const encontrada = categorias.find(
+      (cat) =>
+        cat.nombre.toLowerCase() === filtros.categoria.toLowerCase() ||
+        String(cat.id) === String(filtros.categoria)
+    );
+    return encontrada ? encontrada.id : null;
+  }, [categorias, filtros.categoria]);
+
+  // Si el usuario seleccionó una categoría por nombre pero aún no llegaron las categorías, esperamos antes de consultar
+  const esperandoCategoria = Boolean(filtros.categoria) && categorias.length === 0;
+
+  const { productos, paginacion, cargando, error } = useCatalogo(
+    {
+      nombre: filtros.nombre,
+      categoriaId: categoriaIdSeleccionada,
+      precioMin: filtros.precioMin,
+      precioMax: filtros.precioMax,
+      page: paginaActual,
+      size: TAMANO_PAGINA,
+    },
+    { autoFetchProductos: !esperandoCategoria }
+  );
+
+  useEffect(() => {
+    dispatch(
+      setFiltrosCatalogo({
+        nombre: filtros.nombre,
+        categoriaId: categoriaIdSeleccionada,
+        precioMin: filtros.precioMin,
+        precioMax: filtros.precioMax,
+        orden,
+      })
+    );
+  }, [dispatch, filtros.nombre, categoriaIdSeleccionada, filtros.precioMin, filtros.precioMax, orden]);
 
   const sincronizarUrl = (nuevosFiltros, nuevoOrden) => {
-    const params = {}
-    if (nuevosFiltros.nombre) params.nombre = nuevosFiltros.nombre
-    if (nuevosFiltros.categoria) params.categoria = nuevosFiltros.categoria
-    if (nuevosFiltros.precioMin !== '') params.precioMin = nuevosFiltros.precioMin
-    if (nuevosFiltros.precioMax !== '') params.precioMax = nuevosFiltros.precioMax
-    if (nuevosFiltros.soloStock) params.soloStock = 'true'
-    if (nuevoOrden && nuevoOrden !== 'nombre-asc') params.orden = nuevoOrden
-    setSearchParams(params, { replace: true })
-  }
+    const params = {};
+    if (nuevosFiltros.nombre) params.nombre = nuevosFiltros.nombre;
+    if (nuevosFiltros.categoria) params.categoria = nuevosFiltros.categoria;
+    if (nuevosFiltros.precioMin !== '') params.precioMin = nuevosFiltros.precioMin;
+    if (nuevosFiltros.precioMax !== '') params.precioMax = nuevosFiltros.precioMax;
+    if (nuevosFiltros.soloStock) params.soloStock = 'true';
+    if (nuevoOrden && nuevoOrden !== 'nombre-asc') params.orden = nuevoOrden;
+    setSearchParams(params, { replace: true });
+  };
 
   const handleFiltroChange = (campo, valor) => {
-    const nuevos = { ...filtros, [campo]: valor }
-    setFiltros(nuevos)
-    setPaginaActual(0)
-    sincronizarUrl(nuevos, orden)
-  }
+    const nuevos = { ...filtros, [campo]: valor };
+    setFiltros(nuevos);
+    setPaginaActual(0);
+    dispatch(setPaginaCatalogo(0));
+    sincronizarUrl(nuevos, orden);
+  };
 
   const handleOrdenChange = (e) => {
-    const nuevoOrden = e.target.value
-    setOrden(nuevoOrden)
-    setPaginaActual(0)
-    sincronizarUrl(filtros, nuevoOrden)
-  }
+    const nuevoOrden = e.target.value;
+    setOrden(nuevoOrden);
+    sincronizarUrl(filtros, nuevoOrden);
+  };
 
   const handleLimpiarFiltros = () => {
-    setFiltros(FILTROS_INICIALES)
-    setOrden('nombre-asc')
-    setPaginaActual(0)
-    setSearchParams({}, { replace: true })
-  }
+    setFiltros(FILTROS_INICIALES);
+    setOrden('nombre-asc');
+    setPaginaActual(0);
+    dispatch(resetFiltrosCatalogo());
+    setSearchParams({}, { replace: true });
+  };
+
+  const handleCambiarPagina = (nuevaPagina) => {
+    setPaginaActual(nuevaPagina);
+    dispatch(setPaginaCatalogo(nuevaPagina));
+  };
 
   const hayFiltrosActivos = Boolean(
     filtros.nombre ||
       filtros.categoria ||
       filtros.precioMin !== '' ||
       filtros.precioMax !== '' ||
-      filtros.soloStock,
-  )
+      filtros.soloStock
+  );
 
-  const productosFiltradosYOrdenados = useMemo(() => {
-    const termino = filtros.nombre.trim().toLowerCase()
-    const min = filtros.precioMin !== '' ? Number(filtros.precioMin) : null
-    const max = filtros.precioMax !== '' ? Number(filtros.precioMax) : null
+  const productosOrdenados = useMemo(() => {
+    const filtrados = filtros.soloStock
+      ? productos.filter((p) => p.disponibleParaCarrito !== false && p.stock !== 0)
+      : productos;
 
-    const resultado = productos.filter((producto) => {
-      if (producto.activo === false) return false
-
-      if (termino) {
-        const coincideNombre = producto.nombre.toLowerCase().includes(termino)
-        const coincideDesc = producto.descripcion
-          ?.toLowerCase()
-          .includes(termino)
-        if (!coincideNombre && !coincideDesc) return false
-      }
-
-      if (filtros.categoria) {
-        const coincideCategoria =
-          Array.isArray(producto.categorias) &&
-          producto.categorias.includes(filtros.categoria)
-        if (!coincideCategoria) return false
-      }
-
-      if (min !== null && !Number.isNaN(min) && producto.precio < min) {
-        return false
-      }
-
-      if (max !== null && !Number.isNaN(max) && producto.precio > max) {
-        return false
-      }
-
-      if (filtros.soloStock && !producto.disponibleParaCarrito) {
-        return false
-      }
-
-      return true
-    })
-
-    return [...resultado].sort((a, b) => {
+    return [...filtrados].sort((a, b) => {
       switch (orden) {
         case 'nombre-desc':
-          return b.nombre.localeCompare(a.nombre, 'es')
+          return b.nombre.localeCompare(a.nombre, 'es');
         case 'precio-asc':
-          return a.precio - b.precio
+          return Number(a.precio) - Number(b.precio);
         case 'precio-desc':
-          return b.precio - a.precio
+          return Number(b.precio) - Number(a.precio);
         case 'nombre-asc':
         default:
-          return a.nombre.localeCompare(b.nombre, 'es')
+          return a.nombre.localeCompare(b.nombre, 'es');
       }
-    })
-  }, [productos, filtros, orden])
+    });
+  }, [productos, filtros.soloStock, orden]);
 
-  const totalElements = productosFiltradosYOrdenados.length
-  const totalPages = Math.max(1, Math.ceil(totalElements / TAMANO_PAGINA))
-  const paginaSegura = Math.min(paginaActual, totalPages - 1)
-
-  const productosPaginados = useMemo(() => {
-    const inicio = paginaSegura * TAMANO_PAGINA
-    return productosFiltradosYOrdenados.slice(inicio, inicio + TAMANO_PAGINA)
-  }, [productosFiltradosYOrdenados, paginaSegura])
+  const totalElements = paginacion?.totalElements ?? productosOrdenados.length;
+  const totalPages = Math.max(1, paginacion?.totalPages ?? 1);
+  const paginaSegura = Math.min(paginaActual, totalPages - 1);
 
   return (
     <section className="catalogo-page">
@@ -187,7 +201,7 @@ function CatalogoPage() {
             <Buscador
               key={filtros.nombre}
               valorInicial={filtros.nombre}
-              placeholder="Buscar por nombre o descripción..."
+              placeholder="Buscar por nombre..."
               onSearch={(termino) => handleFiltroChange('nombre', termino)}
             />
 
@@ -265,15 +279,15 @@ function CatalogoPage() {
               <h2>Error al cargar productos</h2>
               <p>{error}</p>
             </div>
-          ) : cargando ? (
-            <div className="catalogo-vacio">
+          ) : cargando || esperandoCategoria ? (
+            <div className="catalogo-vacio" role="status">
               <p>Cargando productos...</p>
             </div>
           ) : (
-            <ProductGrid productos={productosPaginados} titulo={null} />
+            <ProductGrid productos={productosOrdenados} titulo={null} />
           )}
 
-          {!cargando && totalElements > TAMANO_PAGINA && (
+          {!cargando && totalPages > 1 && (
             <nav
               className="catalogo-paginacion"
               aria-label="Paginación de productos"
@@ -282,7 +296,7 @@ function CatalogoPage() {
                 type="button"
                 className="catalogo-paginacion__btn"
                 disabled={paginaSegura === 0}
-                onClick={() => setPaginaActual((p) => Math.max(0, p - 1))}
+                onClick={() => handleCambiarPagina(Math.max(0, paginaSegura - 1))}
               >
                 ← Anterior
               </button>
@@ -295,7 +309,7 @@ function CatalogoPage() {
                 className="catalogo-paginacion__btn"
                 disabled={paginaSegura >= totalPages - 1}
                 onClick={() =>
-                  setPaginaActual((p) => Math.min(totalPages - 1, p + 1))
+                  handleCambiarPagina(Math.min(totalPages - 1, paginaSegura + 1))
                 }
               >
                 Siguiente →
@@ -305,7 +319,7 @@ function CatalogoPage() {
         </div>
       </div>
     </section>
-  )
+  );
 }
 
-export default CatalogoPage
+export default CatalogoPage;
