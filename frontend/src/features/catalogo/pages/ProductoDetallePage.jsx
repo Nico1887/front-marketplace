@@ -1,63 +1,65 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import ProductoGaleria from '../components/ProductoGaleria.jsx'
-import ProductGrid from '../components/ProductGrid.jsx'
-import { useProducto } from '../hooks/useCatalogo.js'
-import '../catalogo.css'
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import ProductoGaleria from '../components/ProductoGaleria.jsx';
+import ProductGrid from '../components/ProductGrid.jsx';
+import { useProducto } from '../hooks/useCatalogo.js';
+import { selectUsuario } from '../../../store/slices/authSlice';
+import {
+  agregarItemCarrito,
+  clearCarritoError,
+  selectCarrito,
+} from '../../../store/slices/carritoSlice';
+import '../catalogo.css';
+
+const PLACEHOLDER_IMAGEN =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450" viewBox="0 0 600 450"><rect width="600" height="450" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2364748b" font-family="sans-serif" font-size="22">Sin imagen disponible</text></svg>';
 
 /**
  * Pantalla de detalle de producto (/producto/:id).
- * Consume /data/products.json mediante useProducto(id), simulando GET /api/productos/{id}
- * con el contrato de ProductoResponse.
+ * Consume GET /api/productos/{id} mediante Redux (`catalogoSlice`)
+ * e integra la acción real de agregar al carrito (`carritoSlice`).
  */
 function ProductoDetallePage() {
-  const { id } = useParams()
-  const { producto, productos, cargando, error } = useProducto(id)
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
 
-  const [cantidad, setCantidad] = useState(1)
-  const [avisoVisual, setAvisoVisual] = useState('')
+  const { producto, productos, cargando, error } = useProducto(id);
+  const usuario = useSelector(selectUsuario);
+  const { mutating: agregandoAlCarrito, error: errorCarrito } = useSelector(selectCarrito);
+
+  const [cantidad, setCantidad] = useState(1);
+  const [avisoExito, setAvisoExito] = useState('');
 
   useEffect(() => {
-    setCantidad(1)
-    setAvisoVisual('')
-  }, [id])
+    setCantidad(1);
+    setAvisoExito('');
+    dispatch(clearCarritoError());
+  }, [dispatch, id]);
 
   const formatearPrecio = (valor) =>
     new Intl.NumberFormat('es-AR', {
       style: 'currency',
       currency: 'ARS',
       minimumFractionDigits: 0,
-    }).format(valor)
+    }).format(valor);
 
   const productosRelacionados = useMemo(() => {
-    if (!producto) return []
-    const catPrincipal = producto.categorias?.[0]
-    const mismos = productos.filter(
-      (p) =>
-        p.id !== producto.id &&
-        p.activo !== false &&
-        Array.isArray(p.categorias) &&
-        p.categorias.includes(catPrincipal),
-    )
-    if (mismos.length >= 3) return mismos.slice(0, 3)
-
-    const otros = productos.filter(
-      (p) =>
-        p.id !== producto.id &&
-        p.activo !== false &&
-        !mismos.some((m) => m.id === p.id),
-    )
-    return [...mismos, ...otros].slice(0, 3)
-  }, [producto, productos])
+    if (!producto) return [];
+    return productos
+      .filter((p) => Number(p.id) !== Number(producto.id))
+      .slice(0, 3);
+  }, [producto, productos]);
 
   if (cargando) {
     return (
       <section className="producto-detalle-page">
-        <div className="catalogo-vacio">
+        <div className="catalogo-vacio" role="status">
           <p>Cargando detalle del producto...</p>
         </div>
       </section>
-    )
+    );
   }
 
   if (error) {
@@ -71,7 +73,7 @@ function ProductoDetallePage() {
           </Link>
         </div>
       </section>
-    )
+    );
   }
 
   if (!producto || producto.activo === false) {
@@ -87,39 +89,66 @@ function ProductoDetallePage() {
           </Link>
         </div>
       </section>
-    )
+    );
   }
 
   const categorias =
     Array.isArray(producto.categorias) && producto.categorias.length > 0
       ? producto.categorias
-      : ['General']
+      : ['General'];
 
   const imagenesGaleria =
     Array.isArray(producto.imagenes) && producto.imagenes.length > 0
       ? producto.imagenes
-      : [producto.imagenPortada]
+      : [producto.imagenPortada || PLACEHOLDER_IMAGEN];
 
   const disponible =
-    Boolean(producto.disponibleParaCarrito) && producto.stock > 0
+    Boolean(producto.disponibleParaCarrito) && Number(producto.stock) > 0;
 
-  const handleAgregarVisual = () => {
-    if (!disponible) return
-    setAvisoVisual(
-      `Se seleccionaron ${cantidad} ${
-        cantidad === 1 ? 'unidad' : 'unidades'
-      } de "${producto.nombre}" (vista previa de acción).`,
-    )
-  }
+  const handleAgregarAlCarrito = async () => {
+    if (!disponible) return;
+    if (!usuario?.id) {
+      navigate('/login');
+      return;
+    }
 
-  const handleComprarAhoraVisual = () => {
-    if (!disponible) return
-    setAvisoVisual(
-      `Compra rápida iniciada para ${cantidad} ${
-        cantidad === 1 ? 'unidad' : 'unidades'
-      } de "${producto.nombre}" (vista previa de acción).`,
-    )
-  }
+    setAvisoExito('');
+    const result = await dispatch(
+      agregarItemCarrito({
+        usuarioId: usuario.id,
+        productoId: producto.id,
+        cantidad,
+      })
+    );
+
+    if (!result.error) {
+      setAvisoExito(
+        `Se ${cantidad === 1 ? 'agregó' : 'agregaron'} ${cantidad} ${
+          cantidad === 1 ? 'unidad' : 'unidades'
+        } de "${producto.nombre}" al carrito.`
+      );
+    }
+  };
+
+  const handleComprarAhora = async () => {
+    if (!disponible) return;
+    if (!usuario?.id) {
+      navigate('/login');
+      return;
+    }
+
+    const result = await dispatch(
+      agregarItemCarrito({
+        usuarioId: usuario.id,
+        productoId: producto.id,
+        cantidad,
+      })
+    );
+
+    if (!result.error) {
+      navigate('/checkout');
+    }
+  };
 
   return (
     <section className="producto-detalle-page">
@@ -190,7 +219,7 @@ function ProductoDetallePage() {
                 <button
                   type="button"
                   onClick={() => setCantidad((c) => Math.max(1, c - 1))}
-                  disabled={cantidad <= 1}
+                  disabled={cantidad <= 1 || agregandoAlCarrito}
                   aria-label="Disminuir cantidad"
                 >
                   −
@@ -202,9 +231,9 @@ function ProductoDetallePage() {
                   max={producto.stock}
                   value={cantidad}
                   onChange={(e) => {
-                    const val = Number(e.target.value)
+                    const val = Number(e.target.value);
                     if (!Number.isNaN(val)) {
-                      setCantidad(Math.min(producto.stock, Math.max(1, val)))
+                      setCantidad(Math.min(producto.stock, Math.max(1, val)));
                     }
                   }}
                 />
@@ -213,7 +242,7 @@ function ProductoDetallePage() {
                   onClick={() =>
                     setCantidad((c) => Math.min(producto.stock, c + 1))
                   }
-                  disabled={cantidad >= producto.stock}
+                  disabled={cantidad >= producto.stock || agregandoAlCarrito}
                   aria-label="Aumentar cantidad"
                 >
                   +
@@ -226,25 +255,43 @@ function ProductoDetallePage() {
             <button
               type="button"
               className="producto-detalle__btn producto-detalle__btn--primario"
-              disabled={!disponible}
-              onClick={handleAgregarVisual}
+              disabled={!disponible || agregandoAlCarrito}
+              onClick={handleAgregarAlCarrito}
             >
-              {disponible ? 'Agregar al carrito' : 'Sin stock para agregar'}
+              {agregandoAlCarrito
+                ? 'Agregando...'
+                : disponible
+                  ? 'Agregar al carrito'
+                  : 'Sin stock para agregar'}
             </button>
 
             <button
               type="button"
               className="producto-detalle__btn producto-detalle__btn--secundario"
-              disabled={!disponible}
-              onClick={handleComprarAhoraVisual}
+              disabled={!disponible || agregandoAlCarrito}
+              onClick={handleComprarAhora}
             >
               Comprar ahora
             </button>
           </div>
 
-          {avisoVisual && (
+          {!usuario && (
+            <p className="producto-detalle__vendedor">
+              Iniciá sesión para agregar productos al carrito o finalizar tu compra.
+            </p>
+          )}
+
+          {errorCarrito && (
+            <div className="producto-detalle__feedback" role="alert">
+              <span>⚠ {errorCarrito}</span>
+            </div>
+          )}
+
+          {avisoExito && (
             <div className="producto-detalle__feedback" role="status">
-              <span>✓ {avisoVisual}</span>
+              <span>
+                ✓ {avisoExito} <Link to="/carrito">Ver carrito</Link>
+              </span>
             </div>
           )}
 
@@ -285,7 +332,7 @@ function ProductoDetallePage() {
         </div>
       )}
     </section>
-  )
+  );
 }
 
-export default ProductoDetallePage
+export default ProductoDetallePage;

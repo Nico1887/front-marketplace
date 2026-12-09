@@ -1,32 +1,46 @@
-import { useEffect, useState } from 'react'
-
-// Mock de GET /api/usuarios/{id} (UsuarioResponse). Al integrar el backend
-// alcanza con cambiar esta URL: la forma de los datos es la misma.
-const USUARIO_URL = '/data/usuario.json'
+import { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  actualizarPerfilUsuario,
+  clearAuthFeedback,
+  logout,
+  obtenerPerfilUsuario,
+  selectAuth,
+} from '../../../store/slices/authSlice';
 
 /**
- * Usuario autenticado (UsuarioResponse).
- * Devuelve { usuario, cargando, error }.
+ * Hook de perfil de usuario integrado con Redux Toolkit.
+ * Sincroniza el perfil contra GET /usuarios/{id} y permite actualizarlo con PUT /usuarios/{id}.
  */
 export function useUsuario() {
-  const [usuario, setUsuario] = useState(null)
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState(null)
+  const dispatch = useDispatch();
+  const { usuario, isAuthenticated, loading, updating, error, successMessage } =
+    useSelector(selectAuth);
 
   useEffect(() => {
-    let activo = true
-    fetch(USUARIO_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Error ${res.status} al cargar el perfil`)
-        return res.json()
-      })
-      .then((data) => activo && setUsuario(data))
-      .catch((err) => activo && setError(err.message))
-      .finally(() => activo && setCargando(false))
-    return () => {
-      activo = false
+    if (usuario?.id) {
+      dispatch(obtenerPerfilUsuario(usuario.id));
     }
-  }, [])
+    return () => {
+      dispatch(clearAuthFeedback());
+    };
+  }, [dispatch, usuario?.id]);
 
-  return { usuario, cargando, error }
+  const actualizarPerfil = (datos) => {
+    if (!usuario?.id) return null;
+    return dispatch(actualizarPerfilUsuario({ usuarioId: usuario.id, datos }));
+  };
+
+  const cerrarSesion = () => dispatch(logout());
+
+  return {
+    usuario,
+    isAuthenticated,
+    cargando: loading,
+    actualizando: updating,
+    error,
+    exito: successMessage,
+    actualizarPerfil,
+    cerrarSesion,
+  };
 }

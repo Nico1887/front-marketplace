@@ -1,76 +1,107 @@
-import { useState } from 'react'
-import { useProductosVendedor } from '../hooks/useProductosVendedor'
-import ProductosResumen from '../components/ProductosResumen'
-import ProductosTabla from '../components/ProductosTabla'
-import MensajeEstado from '../components/MensajeEstado'
-import Modal from '../components/Modal'
-import ProductoForm from '../components/ProductoForm'
-import GestionImagenes from '../components/GestionImagenes'
-import { aValoresFormulario } from '../utils/contrato'
-import '../productos.css'
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useProductosVendedor } from '../hooks/useProductosVendedor';
+import ProductosResumen from '../components/ProductosResumen';
+import ProductosTabla from '../components/ProductosTabla';
+import MensajeEstado from '../components/MensajeEstado';
+import Modal from '../components/Modal';
+import ProductoForm from '../components/ProductoForm';
+import GestionImagenes from '../components/GestionImagenes';
+import { aValoresFormulario } from '../utils/contrato';
+import '../productos.css';
 
 /**
  * Dashboard de publicaciones del vendedor. Ruta: /vendedor
- * Simula POST / PUT / DELETE /api/productos sobre el estado local.
+ * Conectado al store de Redux (`productosSlice`) y a los endpoints reales del backend.
  */
 function VendedorProductosPage() {
   const {
+    usuario,
     productos,
     categorias,
     cargando,
+    procesando,
     error,
+    feedback,
+    limpiarFeedback,
     crearProducto,
     editarProducto,
     darDeBaja,
     actualizarStock,
     agregarImagen,
     quitarImagen,
-  } = useProductosVendedor()
-  const [creando, setCreando] = useState(false)
-  const [productoAEditar, setProductoAEditar] = useState(null)
-  // Se guarda el id para leer siempre la versión actualizada del producto.
-  const [idImagenes, setIdImagenes] = useState(null)
-  const productoImagenes = productos.find((p) => p.id === idImagenes)
-  const [productoABajar, setProductoABajar] = useState(null)
-  const [aviso, setAviso] = useState(null)
+  } = useProductosVendedor();
 
-  if (cargando) return <MensajeEstado tipo="cargando">Cargando tus publicaciones...</MensajeEstado>
-  if (error) return <MensajeEstado tipo="error">{error}</MensajeEstado>
+  const [creando, setCreando] = useState(false);
+  const [productoAEditar, setProductoAEditar] = useState(null);
+  const [idImagenes, setIdImagenes] = useState(null);
+  const productoImagenes = productos.find((p) => p.id === idImagenes);
+  const [productoABajar, setProductoABajar] = useState(null);
 
-  const guardarNuevo = (request) => {
-    crearProducto(request)
-    setAviso(`"${request.nombre}" se publicó correctamente.`)
-    setCreando(false)
+  if (cargando) {
+    return <MensajeEstado tipo="cargando">Cargando tus publicaciones...</MensajeEstado>;
   }
 
-  const guardarEdicion = (request) => {
-    editarProducto(productoAEditar.id, request)
-    setAviso(`Los cambios en "${request.nombre}" se guardaron.`)
-    setProductoAEditar(null)
+  if (error && productos.length === 0) {
+    return <MensajeEstado tipo="error">{error}</MensajeEstado>;
   }
 
-  const confirmarBaja = () => {
-    darDeBaja(productoABajar.id)
-    setAviso(`"${productoABajar.nombre}" se dio de baja.`)
-    setProductoABajar(null)
-  }
+  const guardarNuevo = async (request) => {
+    const res = await crearProducto(request);
+    if (!res.error) {
+      setCreando(false);
+    }
+  };
+
+  const guardarEdicion = async (request) => {
+    const res = await editarProducto(productoAEditar.id, request);
+    if (!res.error) {
+      setProductoAEditar(null);
+    }
+  };
+
+  const confirmarBaja = async () => {
+    const res = await darDeBaja(productoABajar.id);
+    if (!res.error) {
+      setProductoABajar(null);
+    }
+  };
 
   return (
     <section className="vendedor-pagina">
       <header className="vendedor-pagina__cabecera">
         <div>
           <h1>Mis publicaciones</h1>
-          <p className="vendedor-pagina__bajada">Administrá tus productos, su stock y sus imágenes.</p>
+          <p className="vendedor-pagina__bajada">
+            Administrá tus productos, su stock y sus imágenes.
+          </p>
         </div>
-        <button type="button" className="vendedor-boton vendedor-boton--primario" onClick={() => setCreando(true)}>
+        <button
+          type="button"
+          className="vendedor-boton vendedor-boton--primario"
+          onClick={() => setCreando(true)}
+          disabled={procesando || !usuario}
+        >
           + Publicar producto
         </button>
       </header>
 
-      {aviso && (
+      {!usuario && (
         <p className="vendedor-aviso" role="status">
-          {aviso}
-          <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso">×</button>
+          Para crear, editar o dar de baja productos debés{' '}
+          <Link to="/login">iniciar sesión</Link>.
+        </p>
+      )}
+
+      {feedback && (
+        <p
+          className="vendedor-aviso"
+          role={feedback.tipo === 'error' ? 'alert' : 'status'}
+        >
+          {feedback.texto}
+          <button type="button" onClick={limpiarFeedback} aria-label="Cerrar aviso">
+            ×
+          </button>
         </p>
       )}
 
@@ -92,7 +123,7 @@ function VendedorProductosPage() {
         <Modal titulo="Publicar producto" ancho="grande" onCerrar={() => setCreando(false)}>
           <ProductoForm
             categorias={categorias}
-            textoGuardar="Publicar"
+            textoGuardar={procesando ? 'Publicando...' : 'Publicar'}
             onGuardar={guardarNuevo}
             onCancelar={() => setCreando(false)}
           />
@@ -108,7 +139,7 @@ function VendedorProductosPage() {
             categorias={categorias}
             valoresIniciales={aValoresFormulario(productoAEditar, categorias)}
             conImagenes={false}
-            textoGuardar="Guardar cambios"
+            textoGuardar={procesando ? 'Guardando...' : 'Guardar cambios'}
             onGuardar={guardarEdicion}
             onCancelar={() => setProductoAEditar(null)}
           />
@@ -119,7 +150,7 @@ function VendedorProductosPage() {
         <GestionImagenes
           producto={productoImagenes}
           onAgregar={(url) => agregarImagen(productoImagenes.id, url)}
-          onQuitar={(indice) => quitarImagen(productoImagenes.id, indice)}
+          onQuitar={(imagenId) => quitarImagen(productoImagenes.id, imagenId)}
           onCerrar={() => setIdImagenes(null)}
         />
       )}
@@ -134,14 +165,19 @@ function VendedorProductosPage() {
             <button type="button" className="vendedor-boton" onClick={() => setProductoABajar(null)}>
               Cancelar
             </button>
-            <button type="button" className="vendedor-boton vendedor-boton--peligro-lleno" onClick={confirmarBaja}>
-              Dar de baja
+            <button
+              type="button"
+              className="vendedor-boton vendedor-boton--peligro-lleno"
+              onClick={confirmarBaja}
+              disabled={procesando}
+            >
+              {procesando ? 'Procesando...' : 'Dar de baja'}
             </button>
           </div>
         </Modal>
       )}
     </section>
-  )
+  );
 }
 
-export default VendedorProductosPage
+export default VendedorProductosPage;

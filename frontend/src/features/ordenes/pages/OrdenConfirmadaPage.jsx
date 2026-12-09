@@ -1,33 +1,37 @@
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { useOrden } from '../hooks/useOrdenes'
-import OrdenResumen from '../components/OrdenResumen'
-import DetalleOrdenTabla from '../components/DetalleOrdenTabla'
-import EstadoCarga from '../components/EstadoCarga'
-import '../ordenes.css'
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { useOrden } from '../hooks/useOrdenes';
+import { selectUltimaOrdenConfirmada } from '../../../store/slices/ordenesSlice';
+import OrdenResumen from '../components/OrdenResumen';
+import DetalleOrdenTabla from '../components/DetalleOrdenTabla';
+import EstadoCarga from '../components/EstadoCarga';
+import '../ordenes.css';
 
 /**
- * Compra confirmada. Ruta sugerida: /ordenes/:id/confirmada
- *
- * Al integrar el checkout, la pantalla de Tobías puede navegar acá pasando
- * la respuesta de POST /api/carrito/usuarios/{usuarioId}/checkout:
- *   navigate(`/ordenes/${orden.id}/confirmada`, { state: { orden } })
- * Si no llega por state, se busca en el mock por id.
+ * Compra confirmada. Rutas: /ordenes/confirmada y /ordenes/:id/confirmada
+ * Lee la orden confirmada desde el store de Redux (`ordenesSlice`), el state de navegación
+ * o consultando GET /api/ordenes/{ordenId}/usuarios/{usuarioId}.
  */
 function OrdenConfirmadaPage() {
-  const { id } = useParams()
-  const ordenRecibida = useLocation().state?.orden
-  const busqueda = useOrden(id)
-  const orden = ordenRecibida ?? busqueda.orden
+  const { id } = useParams();
+  const ordenRecibida = useLocation().state?.orden;
+  const ultimaConfirmada = useSelector(selectUltimaOrdenConfirmada);
+  const busqueda = useOrden(ordenRecibida || ultimaConfirmada ? null : id);
+  const orden = ordenRecibida ?? ultimaConfirmada ?? busqueda.orden;
 
-  if (!orden && busqueda.cargando) return <EstadoCarga tipo="cargando">Cargando orden...</EstadoCarga>
-  if (!orden && busqueda.error) return <EstadoCarga tipo="error">{busqueda.error}</EstadoCarga>
+  if (!orden && busqueda.cargando) {
+    return <EstadoCarga tipo="cargando">Cargando orden...</EstadoCarga>;
+  }
+  if (!orden && busqueda.error) {
+    return <EstadoCarga tipo="error">{busqueda.error}</EstadoCarga>;
+  }
   if (!orden) {
     return (
       <EstadoCarga tipo="vacio">
-        <p>No encontramos la orden {id}.</p>
+        <p>No encontramos la orden {id || 'confirmada'}.</p>
         <Link to="/ordenes">Ver mis órdenes</Link>
       </EstadoCarga>
-    )
+    );
   }
 
   return (
@@ -50,7 +54,7 @@ function OrdenConfirmadaPage() {
         <Link className="ordenes-boton ordenes-boton--secundario" to="/catalogo">Seguir comprando</Link>
       </div>
     </section>
-  )
+  );
 }
 
-export default OrdenConfirmadaPage
+export default OrdenConfirmadaPage;

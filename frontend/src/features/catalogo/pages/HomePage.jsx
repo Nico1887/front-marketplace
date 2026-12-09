@@ -1,10 +1,10 @@
-import React, { useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import Buscador from '../components/Buscador.jsx'
-import CategoryCard from '../components/CategoryCard.jsx'
-import ProductGrid from '../components/ProductGrid.jsx'
-import { useCatalogo } from '../hooks/useCatalogo.js'
-import '../catalogo.css'
+import React, { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import Buscador from '../components/Buscador.jsx';
+import CategoryCard from '../components/CategoryCard.jsx';
+import ProductGrid from '../components/ProductGrid.jsx';
+import { useCatalogo } from '../hooks/useCatalogo.js';
+import '../catalogo.css';
 
 const ICONOS_CATEGORIA = {
   Computación: '💻',
@@ -13,37 +13,32 @@ const ICONOS_CATEGORIA = {
   Electrodomésticos: '☕',
   Televisores: '📺',
   Periféricos: '⌨️',
-}
+  Electrónica: '⚡',
+  Hogar: '🏠',
+  Indumentaria: '👕',
+  Deportes: '⚽',
+};
 
 /**
  * Pantalla de inicio (Home) del Marketplace. Ruta: /
- * Consume /data/products.json y /data/categories.json a través de useCatalogo().
+ * Consume el estado global de Redux (`catalogoSlice`) sincronizado con el backend.
  */
 function HomePage() {
-  const { productos, categorias, cargando, error } = useCatalogo()
+  const { productos, categorias, cargando, cargandoCategorias, error } = useCatalogo({
+    page: 0,
+    size: 6,
+  });
 
-  const categoriasConConteo = useMemo(() => {
-    return categorias.map((categoria) => {
-      const cantidadProductos = productos.filter(
-        (p) =>
-          p.activo !== false &&
-          Array.isArray(p.categorias) &&
-          p.categorias.includes(categoria.nombre),
-      ).length
-
-      return {
-        ...categoria,
-        icono: ICONOS_CATEGORIA[categoria.nombre] || '📦',
-        cantidadProductos,
-      }
-    })
-  }, [categorias, productos])
+  const categoriasVisuales = useMemo(() => {
+    return categorias.map((categoria) => ({
+      ...categoria,
+      icono: ICONOS_CATEGORIA[categoria.nombre] || '📦',
+    }));
+  }, [categorias]);
 
   const productosDestacados = useMemo(() => {
-    const activos = productos.filter((p) => p.activo !== false)
-    const disponibles = activos.filter((p) => p.disponibleParaCarrito)
-    return (disponibles.length > 0 ? disponibles : activos).slice(0, 6)
-  }, [productos])
+    return productos.slice(0, 6);
+  }, [productos]);
 
   return (
     <div className="home-page">
@@ -82,19 +77,18 @@ function HomePage() {
           </Link>
         </div>
 
-        {cargando ? (
-          <div className="catalogo-vacio">
+        {cargandoCategorias && categoriasVisuales.length === 0 ? (
+          <div className="catalogo-vacio" role="status">
             <p>Cargando categorías...</p>
           </div>
         ) : (
           <div className="category-grid">
-            {categoriasConConteo.map((categoria) => (
+            {categoriasVisuales.map((categoria) => (
               <CategoryCard
                 key={categoria.id}
                 id={categoria.id}
                 nombre={categoria.nombre}
                 icono={categoria.icono}
-                cantidadProductos={categoria.cantidadProductos}
               />
             ))}
           </div>
@@ -116,7 +110,7 @@ function HomePage() {
         </div>
 
         {cargando ? (
-          <div className="catalogo-vacio">
+          <div className="catalogo-vacio" role="status">
             <p>Cargando productos destacados...</p>
           </div>
         ) : (
@@ -124,7 +118,7 @@ function HomePage() {
         )}
       </section>
     </div>
-  )
+  );
 }
 
-export default HomePage
+export default HomePage;
