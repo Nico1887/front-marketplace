@@ -1,10 +1,13 @@
-import React from 'react'
-import ProductCard from './ProductCard.jsx'
+import React from 'react';
+import ProductCard from './ProductCard.jsx';
+
+const PLACEHOLDER_IMAGEN =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2364748b" font-family="sans-serif" font-size="16">Sin imagen</text></svg>';
 
 /**
  * Grilla de productos (ProductGrid).
- * Renderiza una lista de productos utilizando ProductCard con los campos
- * de los DTOs del backend (ProductoListadoResponse / ProductoResponse).
+ * Compatible tanto con ProductoListadoResponse ({ id, nombre, precio, imagenPortada })
+ * como con ProductoResponse completo.
  */
 function ProductGrid({ productos = [], titulo = null }) {
   if (!productos || productos.length === 0) {
@@ -13,7 +16,7 @@ function ProductGrid({ productos = [], titulo = null }) {
         <h2>No se encontraron productos</h2>
         <p>Probá ajustando los filtros de búsqueda o seleccionando otra categoría.</p>
       </section>
-    )
+    );
   }
 
   return (
@@ -21,12 +24,16 @@ function ProductGrid({ productos = [], titulo = null }) {
       {titulo && <h2 className="producto-list__titulo">{titulo}</h2>}
       <div className="producto-list__grid">
         {productos.map((producto) => {
+          const tieneInfoStock =
+            typeof producto.disponibleParaCarrito === 'boolean' ||
+            typeof producto.stock === 'number';
           const disponible =
-            producto.disponibleParaCarrito ?? (producto.stock > 0)
+            producto.disponibleParaCarrito ?? (Number(producto.stock) > 0);
           const imagen =
             producto.imagenPortada ||
             producto.imagenes?.[0] ||
-            producto.imagen
+            producto.imagen ||
+            PLACEHOLDER_IMAGEN;
 
           return (
             <ProductCard
@@ -39,10 +46,14 @@ function ProductGrid({ productos = [], titulo = null }) {
               stock={producto.stock}
               categoria={producto.categorias?.[0] || producto.categoria}
             >
-              {disponible ? (
-                <span className="badge badge--envio">Disponible</span>
+              {tieneInfoStock ? (
+                disponible ? (
+                  <span className="badge badge--envio">Disponible</span>
+                ) : (
+                  <span className="badge badge--neutro">Sin stock</span>
+                )
               ) : (
-                <span className="badge badge--neutro">Sin stock</span>
+                <span className="badge badge--envio">Publicación activa</span>
               )}
               {producto.nombreVendedor && (
                 <span className="badge badge--neutro">
@@ -50,11 +61,11 @@ function ProductGrid({ productos = [], titulo = null }) {
                 </span>
               )}
             </ProductCard>
-          )
+          );
         })}
       </div>
     </section>
-  )
+  );
 }
 
-export default ProductGrid
+export default ProductGrid;

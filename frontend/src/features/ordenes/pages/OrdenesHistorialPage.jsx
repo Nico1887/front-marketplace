@@ -1,18 +1,27 @@
-import { Link } from 'react-router-dom'
-import { useOrdenes } from '../hooks/useOrdenes'
-import OrdenesTabla from '../components/OrdenesTabla'
-import EstadoCarga from '../components/EstadoCarga'
-import '../ordenes.css'
+import { Link } from 'react-router-dom';
+import { useOrdenes } from '../hooks/useOrdenes';
+import OrdenesTabla from '../components/OrdenesTabla';
+import EstadoCarga from '../components/EstadoCarga';
+import '../ordenes.css';
 
 /**
  * Historial de órdenes del usuario. Ruta: /ordenes
- * Simula GET /api/ordenes/usuarios/{usuarioId} (ya viene ordenado por fecha desc).
+ * Consume GET /api/ordenes/usuarios/{usuarioId} a través de Redux.
  */
 function OrdenesHistorialPage() {
-  const { ordenes, cargando, error } = useOrdenes()
+  const { usuario, ordenes, cargando, error } = useOrdenes();
 
-  if (cargando) return <EstadoCarga tipo="cargando">Cargando tus órdenes...</EstadoCarga>
-  if (error) return <EstadoCarga tipo="error">{error}</EstadoCarga>
+  if (!usuario?.id) {
+    return (
+      <EstadoCarga tipo="vacio">
+        <p>Iniciá sesión para consultar tu historial de órdenes.</p>
+        <Link to="/login">Ir a ingresar</Link>
+      </EstadoCarga>
+    );
+  }
+
+  if (cargando) return <EstadoCarga tipo="cargando">Cargando tus órdenes...</EstadoCarga>;
+  if (error) return <EstadoCarga tipo="error">{error}</EstadoCarga>;
 
   return (
     <section className="ordenes-pagina">
@@ -30,7 +39,7 @@ function OrdenesHistorialPage() {
         <OrdenesTabla ordenes={ordenes} />
       )}
     </section>
-  )
+  );
 }
 
-export default OrdenesHistorialPage
+export default OrdenesHistorialPage;

@@ -1,61 +1,93 @@
-import { useEffect, useState } from 'react'
-
-// Mocks en /public/data/ con el contrato exacto de los DTOs de catálogo del backend:
-// - GET /api/productos  & GET /api/productos/{id} -> ProductoListadoResponse / ProductoResponse
-// - GET /api/categorias                           -> List<CategoriaResponse>
-const PRODUCTS_URL = '/data/products.json'
-const CATEGORIES_URL = '/data/categories.json'
+import { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  clearProductoDetalle,
+  fetchCatalogoProductos,
+  fetchCategorias,
+  fetchProductoDetalle,
+  selectCatalogo,
+} from '../../../store/slices/catalogoSlice';
 
 /**
- * Obtiene el listado de productos y categorías desde /public/data/.
- * Devuelve { productos, categorias, cargando, error }.
+ * Hook de catálogo conectado al store global de Redux.
+ * Dispara `fetchCatalogoProductos` (GET /api/productos) y `fetchCategorias` (GET /api/categorias).
  */
-export function useCatalogo() {
-  const [productos, setProductos] = useState([])
-  const [categorias, setCategorias] = useState([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState(null)
+export function useCatalogo(filtros = null, { autoFetchProductos = true } = {}) {
+  const dispatch = useDispatch();
+  const {
+    productos,
+    categorias,
+    paginacion,
+    loading,
+    loadingCategorias,
+    error,
+  } = useSelector(selectCatalogo);
+
+  const nombre = filtros?.nombre ?? '';
+  const categoriaId = filtros?.categoriaId ?? null;
+  const precioMin = filtros?.precioMin ?? '';
+  const precioMax = filtros?.precioMax ?? '';
+  const page = filtros?.page ?? 0;
+  const size = filtros?.size ?? 12;
 
   useEffect(() => {
-    let activo = true
-
-    Promise.all([
-      fetch(PRODUCTS_URL).then((res) => {
-        if (!res.ok) throw new Error(`Error ${res.status} al cargar productos`)
-        return res.json()
-      }),
-      fetch(CATEGORIES_URL).then((res) => {
-        if (!res.ok) throw new Error(`Error ${res.status} al cargar categorías`)
-        return res.json()
-      }),
-    ])
-      .then(([productosData, categoriasData]) => {
-        if (!activo) return
-        setProductos(productosData)
-        setCategorias(categoriasData)
-      })
-      .catch((err) => {
-        if (activo) setError(err.message)
-      })
-      .finally(() => {
-        if (activo) setCargando(false)
-      })
-
-    return () => {
-      activo = false
+    if (categorias.length === 0) {
+      dispatch(fetchCategorias());
     }
-  }, [])
+  }, [dispatch, categorias.length]);
 
-  return { productos, categorias, cargando, error }
+  useEffect(() => {
+    if (!autoFetchProductos) return;
+    dispatch(
+      fetchCatalogoProductos({
+        nombre,
+        categoriaId,
+        precioMin,
+        precioMax,
+        page,
+        size,
+      })
+    );
+  }, [dispatch, autoFetchProductos, nombre, categoriaId, precioMin, precioMax, page, size]);
+
+  return {
+    productos,
+    categorias,
+    paginacion,
+    cargando: loading,
+    cargandoCategorias: loadingCategorias,
+    error,
+  };
 }
 
 /**
- * Obtiene un producto puntual (ProductoResponse) simulando GET /api/productos/{id}.
+ * Hook de detalle de producto conectado a Redux.
+ * Dispara `fetchProductoDetalle(id)` contra GET /api/productos/{id}.
  */
 export function useProducto(id) {
-  const { productos, cargando, error } = useCatalogo()
-  const producto =
-    productos.find((p) => String(p.id) === String(id)) ?? null
-  return { producto, productos, cargando, error }
-}
+  const dispatch = useDispatch();
+  const {
+    productoDetalle,
+    productos,
+    loadingDetalle,
+    errorDetalle,
+  } = useSelector(selectCatalogo);
 
+  useEffect(() => {
+    if (!id) return undefined;
+    dispatch(fetchProductoDetalle(id));
+    if (productos.length === 0) {
+      dispatch(fetchCatalogoProductos({ page: 0, size: 6 }));
+    }
+    return () => {
+      dispatch(clearProductoDetalle());
+    };
+  }, [dispatch, id]);
+
+  return {
+    producto: productoDetalle,
+    productos,
+    cargando: loadingDetalle,
+    error: errorDetalle,
+  };
+}

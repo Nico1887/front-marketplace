@@ -1,42 +1,58 @@
-import { useEffect, useState } from 'react'
-
-// Mock de GET /api/ordenes/usuarios/{usuarioId}. Al integrar el backend
-// alcanza con cambiar esta URL: la forma de los datos es la misma.
-const ORDENES_URL = '/data/ordenes.json'
+import { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { selectUsuario } from '../../../store/slices/authSlice';
+import {
+  clearOrdenDetalle,
+  fetchOrdenDetalle,
+  fetchOrdenesUsuario,
+  selectOrdenes,
+} from '../../../store/slices/ordenesSlice';
 
 /**
- * Historial de órdenes del usuario (List<OrdenResponse>).
- * Devuelve { ordenes, cargando, error }.
+ * Historial de órdenes del usuario conectado a Redux Toolkit.
+ * Dispara GET /api/ordenes/usuarios/{usuarioId}.
  */
 export function useOrdenes() {
-  const [ordenes, setOrdenes] = useState([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState(null)
+  const dispatch = useDispatch();
+  const usuario = useSelector(selectUsuario);
+  const { historial, loading, error } = useSelector(selectOrdenes);
 
   useEffect(() => {
-    let activo = true
-    fetch(ORDENES_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Error ${res.status} al cargar las órdenes`)
-        return res.json()
-      })
-      .then((data) => activo && setOrdenes(data))
-      .catch((err) => activo && setError(err.message))
-      .finally(() => activo && setCargando(false))
-    return () => {
-      activo = false
+    if (usuario?.id) {
+      dispatch(fetchOrdenesUsuario(usuario.id));
     }
-  }, [])
+  }, [dispatch, usuario?.id]);
 
-  return { ordenes, cargando, error }
+  return {
+    usuario,
+    ordenes: historial,
+    cargando: loading,
+    error,
+  };
 }
 
 /**
- * Una orden puntual (OrdenResponse), simula GET /api/ordenes/{ordenId}/usuarios/{usuarioId}.
- * `orden` es null si no existe.
+ * Detalle de una orden puntual conectado a Redux Toolkit.
+ * Dispara GET /api/ordenes/{ordenId}/usuarios/{usuarioId}.
  */
 export function useOrden(id) {
-  const { ordenes, cargando, error } = useOrdenes()
-  const orden = ordenes.find((o) => String(o.id) === String(id)) ?? null
-  return { orden, cargando, error }
+  const dispatch = useDispatch();
+  const usuario = useSelector(selectUsuario);
+  const { ordenDetalle, loadingDetalle, error } = useSelector(selectOrdenes);
+
+  useEffect(() => {
+    if (usuario?.id && id) {
+      dispatch(fetchOrdenDetalle({ usuarioId: usuario.id, ordenId: id }));
+    }
+    return () => {
+      dispatch(clearOrdenDetalle());
+    };
+  }, [dispatch, usuario?.id, id]);
+
+  return {
+    usuario,
+    orden: ordenDetalle,
+    cargando: loadingDetalle,
+    error,
+  };
 }

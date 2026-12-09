@@ -1,49 +1,108 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { QRCodeSVG } from 'qrcode.react'
-import { useCarrito } from '../context/CarritoContext'
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { QRCodeSVG } from 'qrcode.react';
+import { selectUsuario } from '../../../store/slices/authSlice';
+import { fetchCarrito, selectCarrito } from '../../../store/slices/carritoSlice';
+import {
+  clearOrdenesError,
+  ejecutarCheckout,
+  selectOrdenes,
+} from '../../../store/slices/ordenesSlice';
+
+const PLACEHOLDER_ITEM =
+  'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="%23f1f5f9"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="%2364748b" font-family="sans-serif" font-size="10">Item</text></svg>';
 
 const metodosPago = [
   { id: 'visa', nombre: 'Visa' },
   { id: 'mastercard', nombre: 'Mastercard' },
   { id: 'mercado-pago', nombre: 'Mercado Pago' },
-]
+];
 
 function formatearPrecio(precio) {
   return new Intl.NumberFormat('es-AR', {
     style: 'currency',
     currency: 'ARS',
     maximumFractionDigits: 0,
-  }).format(precio)
+  }).format(Number(precio || 0));
 }
 
 export default function CheckoutPage() {
-  const { productos, total, cargando, error } = useCarrito()
-  const [paso, setPaso] = useState(1)
-  const [direccion, setDireccion] = useState(null)
-  const [metodoPago, setMetodoPago] = useState('visa')
-  const [tipoTarjeta, setTipoTarjeta] = useState('credito')
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
+  const usuario = useSelector(selectUsuario);
+  const { items: productos, total, loading: cargando, error } = useSelector(selectCarrito);
+  const { loadingCheckout, error: errorCheckout } = useSelector(selectOrdenes);
+
+  const [paso, setPaso] = useState(1);
+  const [direccion, setDireccion] = useState(null);
+  const [metodoPago, setMetodoPago] = useState('visa');
+  const [tipoTarjeta, setTipoTarjeta] = useState('credito');
+
+  useEffect(() => {
+    dispatch(clearOrdenesError());
+    if (usuario?.id && productos.length === 0) {
+      dispatch(fetchCarrito(usuario.id));
+    }
+  }, [dispatch, usuario?.id]);
 
   function continuarAlPago(event) {
-    event.preventDefault()
-    const datos = new FormData(event.currentTarget)
+    event.preventDefault();
+    const datos = new FormData(event.currentTarget);
 
     setDireccion({
       calle: datos.get('calle'),
       altura: datos.get('altura'),
       piso: datos.get('piso'),
       codigoPostal: datos.get('codigoPostal'),
-    })
-    setPaso(2)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    });
+    setPaso(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function confirmarCompra(event) {
+    event.preventDefault();
+    if (!usuario?.id) {
+      navigate('/login');
+      return;
+    }
+
+    const result = await dispatch(ejecutarCheckout(usuario.id));
+    if (!result.error && result.payload) {
+      navigate(`/ordenes/${result.payload.id}/confirmada`, {
+        state: { orden: result.payload },
+      });
+    }
+  }
+
+  if (!usuario?.id) {
+    return (
+      <main className="checkout-page">
+        <section className="checkout-empty">
+          <p className="checkout-eyebrow">CHECKOUT</p>
+          <h1>Iniciá sesión para continuar</h1>
+          <p>Debés autenticarte para finalizar tu compra.</p>
+          <Link className="checkout-button" to="/login">Ir a ingresar</Link>
+        </section>
+      </main>
+    );
   }
 
   if (cargando) {
-    return <main className="checkout-page"><p role="status">Cargando el carrito...</p></main>
+    return (
+      <main className="checkout-page">
+        <p role="status">Cargando el carrito...</p>
+      </main>
+    );
   }
 
   if (error) {
-    return <main className="checkout-page"><p role="alert">{error}</p></main>
+    return (
+      <main className="checkout-page">
+        <p role="alert">{error}</p>
+      </main>
+    );
   }
 
   if (productos.length === 0) {
@@ -56,7 +115,7 @@ export default function CheckoutPage() {
           <Link className="checkout-button" to="/carrito">Volver al carrito</Link>
         </section>
       </main>
-    )
+    );
   }
 
   return (
@@ -81,6 +140,12 @@ export default function CheckoutPage() {
           <strong>Pago</strong>
         </div>
       </nav>
+
+      {errorCheckout && (
+        <p role="alert" style={{ color: '#b91c1c', marginBottom: '1rem' }}>
+          {errorCheckout}
+        </p>
+      )}
 
       <div className="checkout-layout">
         <section className="checkout-main">
@@ -121,7 +186,7 @@ export default function CheckoutPage() {
               </div>
             </form>
           ) : (
-            <form className="checkout-card" onSubmit={(event) => event.preventDefault()}>
+            <form className="checkout-card" onSubmit={confirmarCompra}>
               <div className="checkout-card__heading">
                 <span className="checkout-card__number">02</span>
                 <div>
@@ -246,11 +311,17 @@ export default function CheckoutPage() {
               )}
 
               <div className="checkout-card__actions">
-                <button className="checkout-button checkout-button--secondary" type="button" onClick={() => setPaso(1)}>
+                <button
+                  className="checkout-button checkout-button--secondary"
+                  type="button"
+                  onClick={() => setPaso(1)}
+                  disabled={loadingCheckout}
+                >
                   ← Volver a entrega
                 </button>
-                <button className="checkout-button" type="submit">
-                  Continuar <span aria-hidden="true">→</span>
+                <button className="checkout-button" type="submit" disabled={loadingCheckout}>
+                  {loadingCheckout ? 'Confirmando compra...' : 'Confirmar compra'}{' '}
+                  <span aria-hidden="true">→</span>
                 </button>
               </div>
             </form>
@@ -268,10 +339,10 @@ export default function CheckoutPage() {
 
           <div className="checkout-order__products">
             {productos.map((producto) => (
-              <article className="checkout-order__product" key={producto.nombre}>
-                <img src={producto.imagen} alt="" />
+              <article className="checkout-order__product" key={producto.productoId}>
+                <img src={producto.imagen || PLACEHOLDER_ITEM} alt="" />
                 <div>
-                  <h3>{producto.nombre}</h3>
+                  <h3>{producto.nombreProducto}</h3>
                   <p>Cantidad: {producto.cantidad}</p>
                 </div>
                 <strong>{formatearPrecio(producto.subtotal)}</strong>
@@ -299,5 +370,5 @@ export default function CheckoutPage() {
         </aside>
       </div>
     </main>
-  )
+  );
 }
